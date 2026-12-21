@@ -1,0 +1,106 @@
+package com.haoling.modeldisplay;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+import com.haoling.modeldisplay.model.ModelTransform;
+import com.haoling.modeldisplay.model.ObjModel;
+import com.haoling.modeldisplay.model.Voxelizer;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
+
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+
+/**
+ * /modeldisplay set &lt;model&gt; [scale] [none|box|voxel]  - applies to the model block you are looking at (op only)
+ * /modeldisplay list                                       - lists files in the models folder
+ */
+public final class ModelCommand {
+    private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_\\-]+");
+
+    private static final SuggestionProvider<CommandSourceStack> MODELS = (ctx, b) ->
+            SharedSuggestionProvider.suggest(listModels(), b);
+
+    private ModelCommand() { }
+
+    public static void register(CommandDispatcher<CommandSourceStack> d) {
+        d.register(Commands.literal("modeldisplay")
+                .requires(s -> s.hasPermission(2))
+                .then(Commands.literal("list").executes(c -> list(c.getSource())))
+                .then(Commands.literal("set")
+                        .then(Commands.argument("model", StringArgumentType.word()).suggests(MODELS)
+                                .executes(c -> set(c, 1f, "voxel"))
+                                .then(Commands.argument("scale", FloatArgumentType.floatArg(0.1f, 1.0f))
+                                        .executes(c -> set(c, FloatArgumentType.getFloat(c, "scale"), "voxel"))
+                                        .then(Commands.literal("none").executes(c -> set(c, FloatArgumentType.getFloat(c, "scale"), "none")))
+                                        .then(Commands.literal("box").executes(c -> set(c, FloatArgumentType.getFloat(c, "scale"), "box")))
+                                        .then(Commands.literal("voxel").executes(c -> set(c, FloatArgumentType.getFloat(c, "scale"), "voxel")))))));
+    }
+
+    static List<String> listModels() {
+        Path dir = ModelDisplayMod.modelsDir();
+        if (!Files.isDirectory(dir)) return List.of();
+        try (Stream<Path> s = Files.list(dir)) {
+            return s.map(p -> p.getFileName().toString())
+                    .filter(n -> n.toLowerCase().endsWith(".obj"))
+                    .map(n -> n.substring(0, n.length() - 4))
+                    .filter(n -> NAME.matcher(n).matches())
+                    .sorted().toList();
+        } catch (IOException e) {
+            return List.of();
+        }
+    }
+
+    private static int list(CommandSourceStack src) {
+        List<String> l = listModels();
+        src.sendSuccess(() -> Component.literal(l.isEmpty() ? "models フォルダに .obj がありません" : String.join(", ", l)), false);
+        return l.size();
+    }
+
+    private static int set(CommandContext<CommandSourceStack> c, float scale, String mode) {
+        CommandSourceStack src = c.getSource();
+        String name = StringArgumentType.getString(c, "model");
+        if (!NAME.matcher(name).matches()) return fail(src, "モデル名は英数字と _ - だけです");
+        if (!(src.getEntity() instanceof ServerPlayer p)) return fail(src, "プレイヤーとして実行してください");
+        HitResult hit = p.pick(8.0, 0f, false);
+        if (!(hit instanceof BlockHitResult bhr) || hit.getType() != HitResult.Type.BLOCK
+                || !(p.level().getBlockEntity(bhr.getBlockPos()) instanceof ModelBlockEntity be)) {
+            return fail(src, "モデル表示ブロックを見て実行してください");
+        }
+        Path file = ModelDisplayMod.modelsDir().resolve(name + ".obj");
+        if (!Files.isRegularFile(file)) return fail(src, "models/" + name + ".obj がありません");
+        try {
+            ObjModel m = ObjModel.load(file);
+            int col = switch (mode) {
+                case "none" -> ModelBlockEntity.COLLISION_NONE;
+                case "box" -> ModelBlockEntity.COLLISION_BOX;
+                default -> ModelBlockEntity.COLLISION_VOXEL;
+            };
+            List<int[]> boxes = col == ModelBlockEntity.COLLISION_VOXEL
+                    ? Voxelizer.boxes(m, new ModelTransform(m, scale, be.rotation())) : List.of();
+            be.configure(name, scale, col, boxes);
+            src.sendSuccess(() -> Component.literal(name + " を設定しました（三角形 " + m.triangles + "、当たり判定の箱 " + boxes.size() + "）"), true);
+            return 1;
+        } catch (IOException | RuntimeException e) {
+            return fail(src, "読み込みに失敗: " + e.getMessage());
+        }
+    }
+
+    private static int fail(CommandSourceStack src, String msg) {
+        src.sendFailure(Component.literal(msg));
+        return 0;
+    }
+}
