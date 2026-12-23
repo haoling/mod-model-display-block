@@ -59,6 +59,7 @@ public class ModelBlockRenderer implements BlockEntityRenderer<ModelBlockEntity>
 
     /** Translucent-looking frame: a line box plus a faint fill. */
     private static void drawFrame(ModelBlockEntity be, PoseStack ps, MultiBufferSource buf) {
+        if (FixedCamera.capturing) return; // frames never appear in shots (spec C-3)
         var s = be.frameShape().bounds();
         VertexConsumer lines = buf.getBuffer(RenderType.lines());
         net.minecraft.client.renderer.LevelRenderer.renderLineBox(ps, lines,
