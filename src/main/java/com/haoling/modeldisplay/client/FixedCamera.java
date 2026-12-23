@@ -42,6 +42,7 @@ public final class FixedCamera {
     /** True while a capture runs: renderers skip frames, outlines and the local player. */
     public static volatile boolean capturing;
 
+    private static int pendingW, pendingH;
     private static String pendingName;
     private static Pose pendingPose;
     private static int frames;
@@ -93,7 +94,7 @@ public final class FixedCamera {
     }
 
     /** Starts a capture; the result is reported in chat when done. */
-    public static void shoot(String name) throws IOException {
+    public static void shoot(String name, int w, int h) throws IOException {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) throw new IOException("ワールドに入っていません");
         if (capturing) throw new IOException("撮影中です");
@@ -120,6 +121,8 @@ public final class FixedCamera {
         oldFov = mc.options.fov().get();
         marker = m;
         pendingName = name;
+        pendingW = w;
+        pendingH = h;
         pendingPose = pose;
         frames = 0;
         capturing = true;
@@ -140,7 +143,8 @@ public final class FixedCamera {
             Files.createDirectories(dir);
             Path out = dir.resolve(pendingName + "_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".png");
             try (NativeImage img = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
-                img.writeToFile(out);
+                if (pendingW > 0 && pendingH > 0) writeScaled(img, out, pendingW, pendingH);
+                else img.writeToFile(out);
             }
             msg = "撮影しました: " + out;
         } catch (IOException | RuntimeException ex) {
@@ -149,6 +153,24 @@ public final class FixedCamera {
         restore(mc);
         String m = msg;
         mc.player.displayClientMessage(Component.literal(m), false);
+    }
+
+    /** Center-crops to the requested aspect ratio, then scales to w x h and writes a PNG. */
+    private static void writeScaled(NativeImage img, Path out, int w, int h) throws IOException {
+        System.setProperty("java.awt.headless", "true");
+        java.awt.image.BufferedImage src = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(img.asByteArray()));
+        double want = (double) w / h;
+        int cw = src.getWidth(), ch = src.getHeight();
+        if ((double) cw / ch > want) cw = (int) Math.round(ch * want);
+        else ch = (int) Math.round(cw / want);
+        int x0 = (src.getWidth() - cw) / 2, y0 = (src.getHeight() - ch) / 2;
+        java.awt.image.BufferedImage dst = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = dst.createGraphics();
+        g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY);
+        g.drawImage(src, 0, 0, w, h, x0, y0, x0 + cw, y0 + ch, null);
+        g.dispose();
+        javax.imageio.ImageIO.write(dst, "png", out.toFile());
     }
 
     private static void restore(Minecraft mc) {

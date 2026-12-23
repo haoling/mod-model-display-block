@@ -37,9 +37,17 @@ public final class ClientSetup {
                     .then(net.minecraft.commands.Commands.literal("shot")
                             .then(net.minecraft.commands.Commands.argument("name", com.mojang.brigadier.arguments.StringArgumentType.word())
                                     .executes(c -> camRun(c.getSource(), () -> {
-                                        FixedCamera.shoot(com.mojang.brigadier.arguments.StringArgumentType.getString(c, "name"));
+                                        FixedCamera.shoot(com.mojang.brigadier.arguments.StringArgumentType.getString(c, "name"), 0, 0);
                                         return "撮影します…";
-                                    })))));
+                                    }))
+                                    .then(net.minecraft.commands.Commands.argument("width", com.mojang.brigadier.arguments.IntegerArgumentType.integer(64, 4096))
+                                            .then(net.minecraft.commands.Commands.argument("height", com.mojang.brigadier.arguments.IntegerArgumentType.integer(64, 4096))
+                                                    .executes(c -> camRun(c.getSource(), () -> {
+                                                        FixedCamera.shoot(com.mojang.brigadier.arguments.StringArgumentType.getString(c, "name"),
+                                                                com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "width"),
+                                                                com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "height"));
+                                                        return "撮影します…";
+                                                    })))))));
             e.getDispatcher().register(net.minecraft.commands.Commands.literal("modeldisplay_reload").executes(c -> {
                 ClientModelCache.clear();
                 c.getSource().sendSuccess(() -> net.minecraft.network.chat.Component.literal(
