@@ -113,7 +113,9 @@ public final class ModelCommand {
             List<int[]> boxes = col == ModelBlockEntity.COLLISION_VOXEL
                     ? Voxelizer.boxes(m, new ModelTransform(m, scale, be.rotation())) : List.of();
             be.configure(name, scale, col, boxes);
+            String of = overflowJson(m, be);
             src.sendSuccess(() -> Component.literal(name + " を設定しました（三角形 " + m.triangles + "、当たり判定の箱 " + boxes.size() + "）"), true);
+            if (!of.equals("{}")) src.sendSystemMessage(Component.literal("警告: 枠からはみ出しています（1/16ブロック）: " + of));
             return 1;
         } catch (IOException | RuntimeException e) {
             return fail(src, "読み込みに失敗: " + e.getMessage());
@@ -168,7 +170,8 @@ public final class ModelCommand {
                             .append(",\"triangles\":").append(m.triangles)
                             .append(",\"size\":{\"width\":").append(s[0]).append(",\"depth\":").append(s[1])
                             .append(",\"height\":").append(s[2]).append("}")
-                            .append(",\"realSize\":").append(m.blockUnits).append("}}");
+                            .append(",\"realSize\":").append(m.blockUnits)
+                            .append(",\"overflow\":").append(overflowJson(m, be)).append("}}");
                 } catch (IOException | RuntimeException e) {
                     j.append(",\"error\":\"").append(String.valueOf(e.getMessage()).replace("\"", "'")).append("\"}}");
                 }
@@ -189,6 +192,30 @@ public final class ModelCommand {
         String msg = f.apply(be);
         src.sendSuccess(() -> Component.literal(msg), true);
         return 1;
+    }
+
+    /** Overflow of a real-size model beyond the frame, in 1/16 block per side (only sides that overflow), as JSON. */
+    static String overflowJson(ObjModel m, ModelBlockEntity be) {
+        if (!m.blockUnits) return "{}";
+        float k = 16f;
+        float[][] sides = {
+                {0, m.max[2] * k - be.frameDepth() / 2f},
+                {0, -m.min[2] * k - be.frameDepth() / 2f},
+                {0, m.max[0] * k - be.frameWidth() / 2f},
+                {0, -m.min[0] * k - be.frameWidth() / 2f},
+                {0, m.max[1] * k - be.frameHeight()},
+                {0, -m.min[1] * k}};
+        String[] names = {"front", "back", "right", "left", "top", "bottom"};
+        StringBuilder sb = new StringBuilder("{");
+        boolean first = true;
+        for (int i = 0; i < 6; i++) {
+            float v = Math.round(sides[i][1] * 100f) / 100f;
+            if (v <= 0.01f) continue;
+            if (!first) sb.append(",");
+            sb.append("\"").append(names[i]).append("\":").append(v);
+            first = false;
+        }
+        return sb.append("}").toString();
     }
 
     private static int fail(CommandSourceStack src, String msg) {
