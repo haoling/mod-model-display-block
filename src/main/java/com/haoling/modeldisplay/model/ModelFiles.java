@@ -17,6 +17,20 @@ public final class ModelFiles {
     }
 
     public static ObjModel load(Path file) throws IOException {
-        return file.getFileName().toString().toLowerCase().endsWith(".3mf") ? ThreeMfModel.load(file) : ObjModel.load(file);
+        byte[] bytes = Files.readAllBytes(file);
+        ObjModel m = file.getFileName().toString().toLowerCase().endsWith(".3mf") ? ThreeMfModel.load(file) : ObjModel.load(file);
+        m.sha256 = sha256(bytes);
+        return m;
+    }
+
+    private static String sha256(byte[] data) {
+        try {
+            byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(data);
+            StringBuilder sb = new StringBuilder();
+            for (byte b : d) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

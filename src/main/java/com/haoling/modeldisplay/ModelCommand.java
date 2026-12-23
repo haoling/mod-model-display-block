@@ -41,6 +41,7 @@ public final class ModelCommand {
         d.register(Commands.literal("modeldisplay")
                 .requires(s -> s.hasPermission(2))
                 .then(Commands.literal("list").executes(c -> list(c.getSource())))
+                .then(Commands.literal("info").executes(c -> info(c.getSource())))
                 .then(Commands.literal("set")
                         .then(Commands.argument("model", StringArgumentType.word()).suggests(MODELS)
                                 .executes(c -> set(c, 1f, "voxel"))
@@ -99,6 +100,44 @@ public final class ModelCommand {
         } catch (IOException | RuntimeException e) {
             return fail(src, "読み込みに失敗: " + e.getMessage());
         }
+    }
+
+    /** Prints the looked-at placement as JSON (spec P-5, partial: no frame/contacts yet). */
+    private static int info(CommandSourceStack src) {
+        if (!(src.getEntity() instanceof ServerPlayer p)) return fail(src, "プレイヤーとして実行してください");
+        HitResult hit = p.pick(8.0, 0f, false);
+        if (!(hit instanceof BlockHitResult bhr) || hit.getType() != HitResult.Type.BLOCK
+                || !(p.level().getBlockEntity(bhr.getBlockPos()) instanceof ModelBlockEntity be)) {
+            return fail(src, "モデル表示ブロックを見て実行してください");
+        }
+        var pos = bhr.getBlockPos();
+        String[] facing = {"south", "west", "north", "east"};
+        StringBuilder j = new StringBuilder("{\"pos\":[" + pos.getX() + "," + pos.getY() + "," + pos.getZ() + "]");
+        j.append(",\"facing\":\"").append(facing[be.rotation()]).append("\"");
+        if (be.model().isEmpty()) {
+            j.append(",\"model\":null}");
+        } else {
+            j.append(",\"model\":{\"id\":\"").append(be.model()).append("\"");
+            Path file = ModelFiles.find(ModelDisplayMod.modelsDir(), be.model());
+            if (file == null) {
+                j.append(",\"error\":\"file missing\"}}");
+            } else {
+                try {
+                    ObjModel m = ModelFiles.load(file);
+                    float[] s = m.sizeSixteenths();
+                    j.append(",\"sha256\":\"").append(m.sha256).append("\"")
+                            .append(",\"triangles\":").append(m.triangles)
+                            .append(",\"size\":{\"width\":").append(s[0]).append(",\"depth\":").append(s[1])
+                            .append(",\"height\":").append(s[2]).append("}")
+                            .append(",\"realSize\":").append(m.blockUnits).append("}}");
+                } catch (IOException | RuntimeException e) {
+                    j.append(",\"error\":\"").append(String.valueOf(e.getMessage()).replace("\"", "'")).append("\"}}");
+                }
+            }
+        }
+        String out = j.toString();
+        src.sendSuccess(() -> Component.literal(out), false);
+        return 1;
     }
 
     private static int fail(CommandSourceStack src, String msg) {

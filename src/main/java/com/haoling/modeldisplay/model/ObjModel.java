@@ -34,6 +34,14 @@ public final class ObjModel {
     public int triangles;
     /** True for 3MF: coordinates are already real-size block units with the origin at the footprint center. */
     public boolean blockUnits;
+    /** SHA-256 (hex) of the source file, set by {@link ModelFiles#load}. */
+    public String sha256;
+
+    /** Outer size in 1/16 block for real-size models, in source units otherwise: {width(x), depth(z), height(y)}. */
+    public float[] sizeSixteenths() {
+        float k = blockUnits ? 16f : 1f;
+        return new float[]{(max[0] - min[0]) * k, (max[2] - min[2]) * k, (max[1] - min[1]) * k};
+    }
 
     public static ObjModel load(Path obj) throws IOException {
         List<String> lines = Files.readAllLines(obj);
