@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.haoling.modeldisplay.ModelDisplayMod;
+import com.haoling.modeldisplay.model.ModelFiles;
 import com.haoling.modeldisplay.model.ObjModel;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
@@ -22,7 +23,7 @@ import org.slf4j.Logger;
 /** Loads models from the client's models folder on demand and keeps them (with their textures) until cleared. */
 public final class ClientModelCache {
     private static final Logger LOG = LogUtils.getLogger();
-    public static final int MAX_TRIANGLES = 200_000;
+    public static final int MAX_TRIANGLES = 400_000;
 
     public record Part(ObjModel.Group group, ResourceLocation texture) { }
 
@@ -40,8 +41,9 @@ public final class ClientModelCache {
         Loaded l = CACHE.get(name);
         if (l != null) return l;
         try {
-            Path obj = ModelDisplayMod.modelsDir().resolve(name + ".obj");
-            ObjModel m = ObjModel.load(obj);
+            Path obj = ModelFiles.find(ModelDisplayMod.modelsDir(), name);
+            if (obj == null) throw new IOException("no model file: " + name);
+            ObjModel m = ModelFiles.load(obj);
             if (m.triangles > MAX_TRIANGLES) throw new IOException("too many triangles: " + m.triangles);
             List<Part> parts = new ArrayList<>();
             for (ObjModel.Group g : m.groups) parts.add(new Part(g, texture(obj, g.texture)));

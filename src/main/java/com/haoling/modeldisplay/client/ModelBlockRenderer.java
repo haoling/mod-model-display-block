@@ -18,8 +18,12 @@ public class ModelBlockRenderer implements BlockEntityRenderer<ModelBlockEntity>
     @Override
     public void render(ModelBlockEntity be, float partial, PoseStack ps, MultiBufferSource buf, int light, int overlay) {
         ClientModelCache.Loaded l = ClientModelCache.get(be.model());
-        if (l == null) return;
-        ModelTransform tf = new ModelTransform(l.model(), be.scale(), be.rotation());
+        if (l == null) {
+            drawFrame(be, ps, buf);
+            return;
+        }
+        ModelTransform tf = new ModelTransform(l.model(), be.scale(), be.rotation(),
+                be.originShiftX(), be.offsetY(), be.originShiftZ());
         PoseStack.Pose pose = ps.last();
         float[] t = new float[9];
         for (ClientModelCache.Part part : l.parts()) {
@@ -54,8 +58,17 @@ public class ModelBlockRenderer implements BlockEntityRenderer<ModelBlockEntity>
         }
     }
 
+    /** Translucent-looking frame: a line box plus a faint fill. */
+    private static void drawFrame(ModelBlockEntity be, PoseStack ps, MultiBufferSource buf) {
+        if (FixedCamera.capturing) return; // frames never appear in shots (spec C-3)
+        var s = be.frameShape().bounds();
+        VertexConsumer lines = buf.getBuffer(RenderType.lines());
+        net.minecraft.client.renderer.LevelRenderer.renderLineBox(ps, lines,
+                s.minX, s.minY, s.minZ, s.maxX, s.maxY, s.maxZ, 0.2f, 0.9f, 1f, 1f);
+    }
+
     @Override
     public AABB getRenderBoundingBox(ModelBlockEntity be) {
-        return new AABB(be.getBlockPos()).inflate(1.0);
+        return new AABB(be.getBlockPos()).inflate(4.0);
     }
 }

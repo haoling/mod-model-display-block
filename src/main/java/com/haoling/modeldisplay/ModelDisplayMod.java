@@ -34,6 +34,12 @@ public class ModelDisplayMod {
     public static final Supplier<BlockEntityType<ModelBlockEntity>> MODEL_BE = BLOCK_ENTITIES.register("model_display",
             () -> BlockEntityType.Builder.of(ModelBlockEntity::new, MODEL_BLOCK.get()).build(null));
 
+    public static final DeferredBlock<ColliderBlock> COLLIDER_BLOCK = BLOCKS.register("model_collider",
+            () -> new ColliderBlock(BlockBehaviour.Properties.of().strength(1.0f).noOcclusion().noLootTable()
+                    .forceSolidOn().pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK)));
+    public static final Supplier<BlockEntityType<ColliderBlockEntity>> COLLIDER_BE = BLOCK_ENTITIES.register("model_collider",
+            () -> BlockEntityType.Builder.of(ColliderBlockEntity::new, COLLIDER_BLOCK.get()).build(null));
+
     public ModelDisplayMod(IEventBus bus) {
         BLOCKS.register(bus);
         ITEMS.register(bus);

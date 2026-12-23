@@ -19,7 +19,7 @@ public final class ObjModel {
         public final List<float[]> pos = new ArrayList<>();
         public final List<float[]> uv = new ArrayList<>();
 
-        Group(String material) {
+        public Group(String material) {
             this.material = material;
         }
 
@@ -32,6 +32,16 @@ public final class ObjModel {
     public final float[] min = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE};
     public final float[] max = {-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
     public int triangles;
+    /** True for 3MF: coordinates are already real-size block units with the origin at the footprint center. */
+    public boolean blockUnits;
+    /** SHA-256 (hex) of the source file, set by {@link ModelFiles#load}. */
+    public String sha256;
+
+    /** Outer size in 1/16 block for real-size models, in source units otherwise: {width(x), depth(z), height(y)}. */
+    public float[] sizeSixteenths() {
+        float k = blockUnits ? 16f : 1f;
+        return new float[]{(max[0] - min[0]) * k, (max[2] - min[2]) * k, (max[1] - min[1]) * k};
+    }
 
     public static ObjModel load(Path obj) throws IOException {
         List<String> lines = Files.readAllLines(obj);
@@ -41,6 +51,10 @@ public final class ObjModel {
         Map<String, Group> byMat = new LinkedHashMap<>();
         ObjModel m = new ObjModel();
         Group cur = null;
+        // "# modeldisplay units=1/16" in the file: real-size model, 1 unit = 1/16 block, Y up (Blender default export)
+        boolean sixteenths = lines.stream().limit(30).anyMatch(l -> l.startsWith("#") && l.replace(" ", "").contains("modeldisplayunits=1/16"));
+        m.blockUnits = sixteenths;
+        float vk = sixteenths ? 1f / 16f : 1f;
         for (String raw : lines) {
             String line = raw.trim();
             if (line.isEmpty() || line.charAt(0) == '#') continue;
@@ -56,7 +70,7 @@ public final class ObjModel {
                     String name = t.length > 1 ? t[1] : "";
                     cur = byMat.computeIfAbsent(name, Group::new);
                 }
-                case "v" -> v.add(new float[]{f(t, 1), f(t, 2), f(t, 3)});
+                case "v" -> v.add(new float[]{f(t, 1) * vk, f(t, 2) * vk, f(t, 3) * vk});
                 case "vt" -> vt.add(new float[]{f(t, 1), f(t, 2)});
                 case "f" -> {
                     if (cur == null) cur = byMat.computeIfAbsent("", Group::new);
@@ -87,6 +101,19 @@ public final class ObjModel {
         }
         if (m.triangles == 0) throw new IOException("OBJ has no faces: " + obj.getFileName());
         return m;
+    }
+
+    /** Adds a triangle given 9 position floats (no UV). Used by other loaders such as {@link ThreeMfModel}. */
+    void addTriangle(Group g, float[] p) {
+        for (int k = 0; k < 3; k++) {
+            for (int d = 0; d < 3; d++) {
+                min[d] = Math.min(min[d], p[k * 3 + d]);
+                max[d] = Math.max(max[d], p[k * 3 + d]);
+            }
+        }
+        g.pos.add(p);
+        g.uv.add(new float[6]);
+        triangles++;
     }
 
     private void addTri(Group g, List<float[]> v, List<float[]> vt, int a, int b, int c, int ta, int tb, int tc) {
