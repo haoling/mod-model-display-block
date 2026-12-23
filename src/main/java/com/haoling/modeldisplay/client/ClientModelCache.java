@@ -23,7 +23,7 @@ import org.slf4j.Logger;
 /** Loads models from the client's models folder on demand and keeps them (with their textures) until cleared. */
 public final class ClientModelCache {
     private static final Logger LOG = LogUtils.getLogger();
-    public static final int MAX_TRIANGLES = 200_000;
+    public static final int MAX_TRIANGLES = 400_000;
 
     public record Part(ObjModel.Group group, ResourceLocation texture) { }
 

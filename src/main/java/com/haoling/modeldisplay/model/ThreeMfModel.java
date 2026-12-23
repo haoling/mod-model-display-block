@@ -26,7 +26,7 @@ import org.w3c.dom.NodeList;
 public final class ThreeMfModel {
     public static final long MAX_UNCOMPRESSED_BYTES = 64L * 1024 * 1024;
     public static final int WARN_TRIANGLES = 20_000;
-    public static final int MAX_TRIANGLES = 100_000;
+    public static final int MAX_TRIANGLES = 400_000;
     private static final float UNIT = 1f / 16f;
 
     private ThreeMfModel() {
