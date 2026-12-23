@@ -85,12 +85,29 @@ public final class FixedCamera {
         Map<String, Pose> m = load();
         m.put(name, pose);
         store(m);
+        String inside = solidAt(mc.level, pose.x, pose.y, pose.z);
+        if (inside != null) {
+            return String.format("カメラ %s を保存しましたが、位置がブロック（%s）の中です。このままでは撮影できません", name, inside);
+        }
         return String.format("カメラ %s を保存しました（%.2f, %.2f, %.2f / 向き %.1f, %.1f / 視野角 %d）",
                 name, pose.x, pose.y, pose.z, pose.yaw, pose.pitch, pose.fov);
     }
 
     public static Map<String, Pose> all() {
         return load();
+    }
+
+    /** Returns the id of the solid block the point is inside of, or null. */
+    private static String solidAt(net.minecraft.client.multiplayer.ClientLevel level, double x, double y, double z) {
+        var pos = net.minecraft.core.BlockPos.containing(x, y, z);
+        var st = level.getBlockState(pos);
+        if (st.isAir()) return null;
+        for (var a : st.getCollisionShape(level, pos).toAabbs()) {
+            if (a.move(pos).contains(x, y, z)) {
+                return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).toString();
+            }
+        }
+        return null;
     }
 
     /** Starts a capture; the result is reported in chat when done. */
@@ -100,6 +117,11 @@ public final class FixedCamera {
         if (capturing) throw new IOException("撮影中です");
         Pose pose = load().get(name);
         if (pose == null) throw new IOException("カメラ " + name + " がありません");
+        String inside = solidAt(mc.level, pose.x, pose.y, pose.z);
+        if (inside != null) {
+            throw new IOException(String.format("カメラの位置がブロック（%s）の中です（%.2f, %.2f, %.2f）。壁や天井から離して保存し直してください",
+                    inside, pose.x, pose.y, pose.z));
+        }
         // spec C-6: do not shoot when the chunks around the camera are not loaded
         int cx = (int) Math.floor(pose.x) >> 4, cz = (int) Math.floor(pose.z) >> 4;
         for (int dx = -1; dx <= 1; dx++) {
