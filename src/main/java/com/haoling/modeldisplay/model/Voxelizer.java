@@ -22,6 +22,95 @@ public final class Voxelizer {
         return merge(g);
     }
 
+
+    /** Max grid cells per axis for multi-block voxelizing (12 blocks). */
+    public static final int MAX_CELLS = 96;
+
+    /**
+     * Voxelizes the model at 1/8 block over its whole extent (not only the first block) and returns merged boxes
+     * in 1/16 block units, relative to the placing block's origin corner. May extend outside 0..16 and below 0.
+     */
+    public static List<int[]> boxes16(ObjModel m, ModelTransform tf) {
+        List<float[]> tris = new ArrayList<>();
+        float[] mn = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE};
+        float[] mx = {-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+        for (ObjModel.Group grp : m.groups) {
+            for (float[] p : grp.pos) {
+                float[] t = new float[9];
+                for (int k = 0; k < 3; k++) {
+                    tf.apply(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], t, k * 3);
+                    for (int d = 0; d < 3; d++) {
+                        mn[d] = Math.min(mn[d], t[k * 3 + d]);
+                        mx[d] = Math.max(mx[d], t[k * 3 + d]);
+                    }
+                }
+                tris.add(t);
+            }
+        }
+        if (tris.isEmpty()) return new ArrayList<>();
+        int[] o = new int[3];
+        int[] n = new int[3];
+        for (int d = 0; d < 3; d++) {
+            o[d] = (int) Math.floor(mn[d] * N);
+            n[d] = Math.min(MAX_CELLS, Math.max(1, (int) Math.ceil(mx[d] * N) - o[d]));
+        }
+        boolean[][][] g = new boolean[n[0]][n[1]][n[2]];
+        float h = 1f / N;
+        for (float[] t : tris) {
+            int[] lo = new int[3];
+            int[] hi = new int[3];
+            for (int d = 0; d < 3; d++) {
+                float a = Math.min(t[d], Math.min(t[3 + d], t[6 + d]));
+                float b = Math.max(t[d], Math.max(t[3 + d], t[6 + d]));
+                lo[d] = Math.max(0, (int) Math.floor(a * N) - o[d]);
+                hi[d] = Math.min(n[d] - 1, (int) Math.floor(b * N) - o[d]);
+            }
+            for (int x = lo[0]; x <= hi[0]; x++)
+                for (int y = lo[1]; y <= hi[1]; y++)
+                    for (int z = lo[2]; z <= hi[2]; z++) {
+                        if (g[x][y][z]) continue;
+                        if (triBox(t, (x + o[0] + 0.5f) * h, (y + o[1] + 0.5f) * h, (z + o[2] + 0.5f) * h, h / 2f)) g[x][y][z] = true;
+                    }
+        }
+        List<int[]> out = new ArrayList<>();
+        for (int[] b : mergeN(g, n[0], n[1], n[2])) {
+            out.add(new int[]{(b[0] + o[0]) * 2, (b[1] + o[1]) * 2, (b[2] + o[2]) * 2,
+                    (b[3] + o[0]) * 2, (b[4] + o[1]) * 2, (b[5] + o[2]) * 2});
+        }
+        return out;
+    }
+
+    private static List<int[]> mergeN(boolean[][][] g, int nx, int ny, int nz) {
+        boolean[][][] used = new boolean[nx][ny][nz];
+        List<int[]> out = new ArrayList<>();
+        for (int y = 0; y < ny; y++)
+            for (int z = 0; z < nz; z++)
+                for (int x = 0; x < nx; x++) {
+                    if (!g[x][y][z] || used[x][y][z]) continue;
+                    int x2 = x;
+                    while (x2 + 1 < nx && g[x2 + 1][y][z] && !used[x2 + 1][y][z]) x2++;
+                    int z2 = z;
+                    while (z2 + 1 < nz && rowFullN(g, used, x, x2, y, z2 + 1)) z2++;
+                    int y2 = y;
+                    while (y2 + 1 < ny) {
+                        boolean ok = true;
+                        for (int zz = z; zz <= z2 && ok; zz++) ok = rowFullN(g, used, x, x2, y2 + 1, zz);
+                        if (!ok) break;
+                        y2++;
+                    }
+                    for (int a = x; a <= x2; a++)
+                        for (int b = y; b <= y2; b++)
+                            for (int c = z; c <= z2; c++) used[a][b][c] = true;
+                    out.add(new int[]{x, y, z, x2 + 1, y2 + 1, z2 + 1});
+                }
+        return out;
+    }
+
+    private static boolean rowFullN(boolean[][][] g, boolean[][][] used, int x1, int x2, int y, int z) {
+        for (int x = x1; x <= x2; x++) if (!g[x][y][z] || used[x][y][z]) return false;
+        return true;
+    }
+
     private static void mark(boolean[][][] g, float[] t) {
         float h = 1f / N;
         int[] lo = new int[3];

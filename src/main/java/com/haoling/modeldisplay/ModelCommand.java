@@ -142,11 +142,10 @@ public final class ModelCommand {
                 case "box" -> ModelBlockEntity.COLLISION_BOX;
                 default -> ModelBlockEntity.COLLISION_VOXEL;
             };
-            List<int[]> boxes = col == ModelBlockEntity.COLLISION_VOXEL
-                    ? Voxelizer.boxes(m, new ModelTransform(m, scale, be.rotation(), be.originShiftX(), be.offsetY(), be.originShiftZ())) : List.of();
-            be.configure(name, scale, col, boxes);
+            be.configure(name, scale, col);
+            int boxCount = be.boxCount();
             String of = overflowJson(m, be);
-            src.sendSuccess(() -> Component.literal(name + " を設定しました（三角形 " + m.triangles + "、当たり判定の箱 " + boxes.size() + "）"), true);
+            src.sendSuccess(() -> Component.literal(name + " を設定しました（三角形 " + m.triangles + "、当たり判定の箱 " + boxCount + "）"), true);
             if (!of.equals("{}")) src.sendSystemMessage(Component.literal("警告: 枠からはみ出しています（1/16ブロック）: " + of));
             return 1;
         } catch (IOException | RuntimeException e) {
