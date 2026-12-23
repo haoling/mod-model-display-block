@@ -19,7 +19,7 @@ public final class ObjModel {
         public final List<float[]> pos = new ArrayList<>();
         public final List<float[]> uv = new ArrayList<>();
 
-        Group(String material) {
+        public Group(String material) {
             this.material = material;
         }
 
@@ -87,6 +87,19 @@ public final class ObjModel {
         }
         if (m.triangles == 0) throw new IOException("OBJ has no faces: " + obj.getFileName());
         return m;
+    }
+
+    /** Adds a triangle given 9 position floats (no UV). Used by other loaders such as {@link ThreeMfModel}. */
+    void addTriangle(Group g, float[] p) {
+        for (int k = 0; k < 3; k++) {
+            for (int d = 0; d < 3; d++) {
+                min[d] = Math.min(min[d], p[k * 3 + d]);
+                max[d] = Math.max(max[d], p[k * 3 + d]);
+            }
+        }
+        g.pos.add(p);
+        g.uv.add(new float[6]);
+        triangles++;
     }
 
     private void addTri(Group g, List<float[]> v, List<float[]> vt, int a, int b, int c, int ta, int tb, int tc) {
