@@ -46,6 +46,7 @@ public final class FixedCamera {
     private static String pendingName;
     private static Pose pendingPose;
     private static int frames;
+    private static long startNanos;
     private static Entity oldCamera;
     private static Entity marker;
     private static boolean oldHideGui;
@@ -150,6 +151,7 @@ public final class FixedCamera {
         pendingH = h;
         pendingPose = pose;
         frames = 0;
+        startNanos = System.nanoTime();
         capturing = true;
         mc.options.hideGui = true;
         mc.options.setCameraType(CameraType.FIRST_PERSON);
@@ -161,7 +163,8 @@ public final class FixedCamera {
         if (!capturing) return;
         Minecraft mc = Minecraft.getInstance();
         mc.hitResult = null;
-        if (++frames < WARMUP_FRAMES) return;
+        // Camera.eyeHeight eases from the player's value to the marker's over several ticks: wait ~0.7 s so it settles
+        if (++frames < WARMUP_FRAMES || System.nanoTime() - startNanos < 700_000_000L) return;
         String msg;
         try {
             Path dir = FMLPaths.GAMEDIR.get().resolve("modeldisplay").resolve("shots");
