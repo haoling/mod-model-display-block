@@ -51,6 +51,10 @@ public final class ObjModel {
         Map<String, Group> byMat = new LinkedHashMap<>();
         ObjModel m = new ObjModel();
         Group cur = null;
+        // "# modeldisplay units=1/16" in the file: real-size model, 1 unit = 1/16 block, Y up (Blender default export)
+        boolean sixteenths = lines.stream().limit(30).anyMatch(l -> l.startsWith("#") && l.replace(" ", "").contains("modeldisplayunits=1/16"));
+        m.blockUnits = sixteenths;
+        float vk = sixteenths ? 1f / 16f : 1f;
         for (String raw : lines) {
             String line = raw.trim();
             if (line.isEmpty() || line.charAt(0) == '#') continue;
@@ -66,7 +70,7 @@ public final class ObjModel {
                     String name = t.length > 1 ? t[1] : "";
                     cur = byMat.computeIfAbsent(name, Group::new);
                 }
-                case "v" -> v.add(new float[]{f(t, 1), f(t, 2), f(t, 3)});
+                case "v" -> v.add(new float[]{f(t, 1) * vk, f(t, 2) * vk, f(t, 3) * vk});
                 case "vt" -> vt.add(new float[]{f(t, 1), f(t, 2)});
                 case "f" -> {
                     if (cur == null) cur = byMat.computeIfAbsent("", Group::new);
