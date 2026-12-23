@@ -22,7 +22,8 @@ public class ModelBlockRenderer implements BlockEntityRenderer<ModelBlockEntity>
             drawFrame(be, ps, buf);
             return;
         }
-        ModelTransform tf = new ModelTransform(l.model(), be.scale(), be.rotation());
+        ModelTransform tf = new ModelTransform(l.model(), be.scale(), be.rotation(),
+                be.originShiftX(), be.offsetY(), be.originShiftZ());
         PoseStack.Pose pose = ps.last();
         float[] t = new float[9];
         for (ClientModelCache.Part part : l.parts()) {

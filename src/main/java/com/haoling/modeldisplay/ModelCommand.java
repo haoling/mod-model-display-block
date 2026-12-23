@@ -47,6 +47,38 @@ public final class ModelCommand {
                     be.clearModel();
                     return "モデルを外して枠だけにしました";
                 })))
+                .then(Commands.literal("origin")
+                        .then(Commands.literal("corner").executes(c -> withBlock(c.getSource(), be -> {
+                            be.setOriginMode(ModelBlockEntity.ORIGIN_CORNER);
+                            return "原点を枠の手前左下の角にしました（OpenSCAD の cube と同じ向き: +X が右、+Y が奥）";
+                        })))
+                        .then(Commands.literal("center").executes(c -> withBlock(c.getSource(), be -> {
+                            be.setOriginMode(ModelBlockEntity.ORIGIN_CENTER);
+                            return "原点を枠の底面中央にしました";
+                        }))))
+                .then(Commands.literal("offset")
+                        .then(Commands.literal("reset").executes(c -> withBlock(c.getSource(), be -> {
+                            be.setOffset(0, 0, 0);
+                            return "ずれを 0 に戻しました";
+                        })))
+                        .then(Commands.literal("align")
+                                .then(Commands.literal("back").executes(c -> align(c.getSource(), 0, -1)))
+                                .then(Commands.literal("front").executes(c -> align(c.getSource(), 0, 1)))
+                                .then(Commands.literal("left").executes(c -> align(c.getSource(), -1, 0)))
+                                .then(Commands.literal("right").executes(c -> align(c.getSource(), 1, 0)))
+                                .then(Commands.literal("center").executes(c -> align(c.getSource(), 0, 0))))
+                        .then(Commands.argument("x", IntegerArgumentType.integer(-48, 48))
+                                .then(Commands.argument("y", IntegerArgumentType.integer(-48, 48))
+                                        .then(Commands.argument("z", IntegerArgumentType.integer(-48, 48))
+                                                .executes(c -> {
+                                                    int ox = IntegerArgumentType.getInteger(c, "x");
+                                                    int oy = IntegerArgumentType.getInteger(c, "y");
+                                                    int oz = IntegerArgumentType.getInteger(c, "z");
+                                                    return withBlock(c.getSource(), be -> {
+                                                        be.setOffset(ox, oy, oz);
+                                                        return "原点のずれを (" + ox + ", " + oy + ", " + oz + ")（1/16ブロック）にしました";
+                                                    });
+                                                })))))
                 .then(Commands.literal("frame")
                         .then(Commands.argument("width", IntegerArgumentType.integer(1, 48))
                                 .then(Commands.argument("depth", IntegerArgumentType.integer(1, 48))
@@ -111,7 +143,7 @@ public final class ModelCommand {
                 default -> ModelBlockEntity.COLLISION_VOXEL;
             };
             List<int[]> boxes = col == ModelBlockEntity.COLLISION_VOXEL
-                    ? Voxelizer.boxes(m, new ModelTransform(m, scale, be.rotation())) : List.of();
+                    ? Voxelizer.boxes(m, new ModelTransform(m, scale, be.rotation(), be.originShiftX(), be.offsetY(), be.originShiftZ())) : List.of();
             be.configure(name, scale, col, boxes);
             String of = overflowJson(m, be);
             src.sendSuccess(() -> Component.literal(name + " を設定しました（三角形 " + m.triangles + "、当たり判定の箱 " + boxes.size() + "）"), true);
@@ -134,6 +166,9 @@ public final class ModelCommand {
         String[] facing = {"south", "west", "north", "east"};
         StringBuilder j = new StringBuilder("{\"pos\":[" + pos.getX() + "," + pos.getY() + "," + pos.getZ() + "]");
         j.append(",\"facing\":\"").append(facing[be.rotation()]).append("\"");
+        j.append(",\"origin\":\"").append(be.originMode() == ModelBlockEntity.ORIGIN_CORNER ? "corner" : "center").append("\"");
+        j.append(",\"offset\":{\"x\":").append(be.offsetX()).append(",\"y\":").append(be.offsetY())
+                .append(",\"z\":").append(be.offsetZ()).append("}");
         j.append(",\"box\":{\"width\":").append(be.frameWidth()).append(",\"depth\":").append(be.frameDepth())
                 .append(",\"height\":").append(be.frameHeight()).append("}");
         // contacts/neighbors: relative to the facing (back = the side behind the furniture)
@@ -182,6 +217,14 @@ public final class ModelCommand {
         return 1;
     }
 
+    /** Pushes the frame against a face of the block: dx -1 left / 1 right, dz -1 back / 1 front, 0 centered. */
+    private static int align(CommandSourceStack src, int dx, int dz) {
+        return withBlock(src, be -> {
+            be.alignFrame(dx, dz);
+            return "枠をブロックの面に寄せました（ずれ x=" + be.offsetX() + ", z=" + be.offsetZ() + "）";
+        });
+    }
+
     private static int withBlock(CommandSourceStack src, java.util.function.Function<ModelBlockEntity, String> f) {
         if (!(src.getEntity() instanceof ServerPlayer p)) return fail(src, "プレイヤーとして実行してください");
         HitResult hit = p.pick(8.0, 0f, false);
@@ -198,21 +241,21 @@ public final class ModelCommand {
     static String overflowJson(ObjModel m, ModelBlockEntity be) {
         if (!m.blockUnits) return "{}";
         float k = 16f;
-        float[][] sides = {
-                {0, m.max[2] * k - be.frameDepth() / 2f},
-                {0, -m.min[2] * k - be.frameDepth() / 2f},
-                {0, m.max[0] * k - be.frameWidth() / 2f},
-                {0, -m.min[0] * k - be.frameWidth() / 2f},
-                {0, m.max[1] * k - be.frameHeight()},
-                {0, -m.min[1] * k}};
+        float[] v = {
+                m.max[2] * k - be.frameMaxZ(),          // front
+                be.frameMinZ() - m.min[2] * k,          // back
+                m.max[0] * k - be.frameMaxX(),          // right
+                be.frameMinX() - m.min[0] * k,          // left
+                m.max[1] * k - be.frameHeight(),        // top
+                -m.min[1] * k};                         // bottom
         String[] names = {"front", "back", "right", "left", "top", "bottom"};
         StringBuilder sb = new StringBuilder("{");
         boolean first = true;
         for (int i = 0; i < 6; i++) {
-            float v = Math.round(sides[i][1] * 100f) / 100f;
-            if (v <= 0.01f) continue;
+            float r = Math.round(v[i] * 100f) / 100f;
+            if (r <= 0.01f) continue;
             if (!first) sb.append(",");
-            sb.append("\"").append(names[i]).append("\":").append(v);
+            sb.append("\"").append(names[i]).append("\":").append(r);
             first = false;
         }
         return sb.append("}").toString();
