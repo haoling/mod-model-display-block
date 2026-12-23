@@ -56,6 +56,6 @@ public class ModelBlockRenderer implements BlockEntityRenderer<ModelBlockEntity>
 
     @Override
     public AABB getRenderBoundingBox(ModelBlockEntity be) {
-        return new AABB(be.getBlockPos()).inflate(1.0);
+        return new AABB(be.getBlockPos()).inflate(4.0);
     }
 }

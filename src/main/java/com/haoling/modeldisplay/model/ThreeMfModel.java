@@ -69,6 +69,7 @@ public final class ThreeMfModel {
         }
 
         ObjModel m = new ObjModel();
+        m.blockUnits = true;
         Map<Integer, ObjModel.Group> byColor = new LinkedHashMap<>();
         for (Element item : children(build)) {
             if (!item.getLocalName().equals("item")) continue;

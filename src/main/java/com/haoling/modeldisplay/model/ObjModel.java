@@ -32,6 +32,8 @@ public final class ObjModel {
     public final float[] min = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE};
     public final float[] max = {-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
     public int triangles;
+    /** True for 3MF: coordinates are already real-size block units with the origin at the footprint center. */
+    public boolean blockUnits;
 
     public static ObjModel load(Path obj) throws IOException {
         List<String> lines = Files.readAllLines(obj);

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import com.haoling.modeldisplay.model.ModelFiles;
 import com.haoling.modeldisplay.model.ModelTransform;
 import com.haoling.modeldisplay.model.ObjModel;
 import com.haoling.modeldisplay.model.Voxelizer;
@@ -55,8 +56,9 @@ public final class ModelCommand {
         if (!Files.isDirectory(dir)) return List.of();
         try (Stream<Path> s = Files.list(dir)) {
             return s.map(p -> p.getFileName().toString())
-                    .filter(n -> n.toLowerCase().endsWith(".obj"))
+                    .filter(n -> n.toLowerCase().endsWith(".obj") || n.toLowerCase().endsWith(".3mf"))
                     .map(n -> n.substring(0, n.length() - 4))
+                    .distinct()
                     .filter(n -> NAME.matcher(n).matches())
                     .sorted().toList();
         } catch (IOException e) {
@@ -80,10 +82,10 @@ public final class ModelCommand {
                 || !(p.level().getBlockEntity(bhr.getBlockPos()) instanceof ModelBlockEntity be)) {
             return fail(src, "モデル表示ブロックを見て実行してください");
         }
-        Path file = ModelDisplayMod.modelsDir().resolve(name + ".obj");
-        if (!Files.isRegularFile(file)) return fail(src, "models/" + name + ".obj がありません");
+        Path file = ModelFiles.find(ModelDisplayMod.modelsDir(), name);
+        if (file == null) return fail(src, "models/" + name + ".3mf か .obj がありません");
         try {
-            ObjModel m = ObjModel.load(file);
+            ObjModel m = ModelFiles.load(file);
             int col = switch (mode) {
                 case "none" -> ModelBlockEntity.COLLISION_NONE;
                 case "box" -> ModelBlockEntity.COLLISION_BOX;
