@@ -18,7 +18,10 @@ public class ModelBlockRenderer implements BlockEntityRenderer<ModelBlockEntity>
     @Override
     public void render(ModelBlockEntity be, float partial, PoseStack ps, MultiBufferSource buf, int light, int overlay) {
         ClientModelCache.Loaded l = ClientModelCache.get(be.model());
-        if (l == null) return;
+        if (l == null) {
+            drawFrame(be, ps, buf);
+            return;
+        }
         ModelTransform tf = new ModelTransform(l.model(), be.scale(), be.rotation());
         PoseStack.Pose pose = ps.last();
         float[] t = new float[9];
@@ -52,6 +55,14 @@ public class ModelBlockRenderer implements BlockEntityRenderer<ModelBlockEntity>
                         .setNormal(pose, nx, ny, nz);
             }
         }
+    }
+
+    /** Translucent-looking frame: a line box plus a faint fill. */
+    private static void drawFrame(ModelBlockEntity be, PoseStack ps, MultiBufferSource buf) {
+        var s = be.frameShape().bounds();
+        VertexConsumer lines = buf.getBuffer(RenderType.lines());
+        net.minecraft.client.renderer.LevelRenderer.renderLineBox(ps, lines,
+                s.minX, s.minY, s.minZ, s.maxX, s.maxY, s.maxZ, 0.2f, 0.9f, 1f, 1f);
     }
 
     @Override

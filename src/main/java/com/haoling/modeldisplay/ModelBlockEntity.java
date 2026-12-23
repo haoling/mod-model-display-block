@@ -29,6 +29,8 @@ public class ModelBlockEntity extends BlockEntity {
     /** Collision boxes in 1/8 block cells: {x1,y1,z1,x2,y2,z2}. */
     private List<int[]> boxes = new ArrayList<>();
     private VoxelShape shape;
+    /** Frame size in 1/16 block: width (x), depth (z), height (y), before rotation. */
+    private int fw = 16, fd = 16, fh = 16;
 
     public ModelBlockEntity(BlockPos pos, BlockState state) {
         super(ModelDisplayMod.MODEL_BE.get(), pos, state);
@@ -38,6 +40,24 @@ public class ModelBlockEntity extends BlockEntity {
     public float scale() { return scale; }
     public int rotation() { return rotation; }
     public int collision() { return collision; }
+    public int frameWidth() { return fw; }
+    public int frameDepth() { return fd; }
+    public int frameHeight() { return fh; }
+
+    public void setFrame(int w, int d, int h) {
+        fw = w;
+        fd = d;
+        fh = h;
+        changed();
+    }
+
+    /** Back to frame-only display (the frame size stays). */
+    public void clearModel() {
+        model = "";
+        boxes = new ArrayList<>();
+        collision = COLLISION_BOX;
+        changed();
+    }
 
     public void setRotation(int r) {
         rotation = r & 3;
@@ -63,6 +83,8 @@ public class ModelBlockEntity extends BlockEntity {
         if (shape == null) {
             if (collision == COLLISION_NONE) {
                 shape = Shapes.empty();
+            } else if (model.isEmpty()) {
+                shape = frameShape();
             } else if (collision == COLLISION_BOX || boxes.isEmpty()) {
                 shape = Shapes.block();
             } else {
@@ -77,6 +99,13 @@ public class ModelBlockEntity extends BlockEntity {
         return shape;
     }
 
+    /** Frame footprint centered on the block, rotated by the placement. */
+    public VoxelShape frameShape() {
+        double hw = fw / 32.0, hd = fd / 32.0;
+        if ((rotation & 1) == 1) { double t = hw; hw = hd; hd = t; }
+        return Shapes.box(0.5 - hw, 0, 0.5 - hd, 0.5 + hw, fh / 16.0, 0.5 + hd);
+    }
+
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider lookup) {
         super.saveAdditional(tag, lookup);
@@ -84,6 +113,9 @@ public class ModelBlockEntity extends BlockEntity {
         tag.putFloat("Scale", scale);
         tag.putInt("Rot", rotation);
         tag.putInt("Collision", collision);
+        tag.putInt("FW", fw);
+        tag.putInt("FD", fd);
+        tag.putInt("FH", fh);
         int[] flat = new int[boxes.size() * 6];
         for (int i = 0; i < boxes.size(); i++) System.arraycopy(boxes.get(i), 0, flat, i * 6, 6);
         tag.putIntArray("Boxes", flat);
@@ -95,6 +127,9 @@ public class ModelBlockEntity extends BlockEntity {
         model = tag.getString("Model");
         scale = tag.contains("Scale") ? tag.getFloat("Scale") : 1f;
         rotation = tag.getInt("Rot") & 3;
+        fw = tag.contains("FW") ? tag.getInt("FW") : 16;
+        fd = tag.contains("FD") ? tag.getInt("FD") : 16;
+        fh = tag.contains("FH") ? tag.getInt("FH") : 16;
         collision = tag.contains("Collision") ? tag.getInt("Collision") : COLLISION_VOXEL;
         int[] flat = tag.getIntArray("Boxes");
         boxes = new ArrayList<>();

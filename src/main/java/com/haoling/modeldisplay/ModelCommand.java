@@ -13,6 +13,7 @@ import com.haoling.modeldisplay.model.ObjModel;
 import com.haoling.modeldisplay.model.Voxelizer;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
@@ -42,6 +43,23 @@ public final class ModelCommand {
                 .requires(s -> s.hasPermission(2))
                 .then(Commands.literal("list").executes(c -> list(c.getSource())))
                 .then(Commands.literal("info").executes(c -> info(c.getSource())))
+                .then(Commands.literal("clear").executes(c -> withBlock(c.getSource(), be -> {
+                    be.clearModel();
+                    return "モデルを外して枠だけにしました";
+                })))
+                .then(Commands.literal("frame")
+                        .then(Commands.argument("width", IntegerArgumentType.integer(1, 48))
+                                .then(Commands.argument("depth", IntegerArgumentType.integer(1, 48))
+                                        .then(Commands.argument("height", IntegerArgumentType.integer(1, 48))
+                                                .executes(c -> {
+                                                    int w = IntegerArgumentType.getInteger(c, "width");
+                                                    int dp = IntegerArgumentType.getInteger(c, "depth");
+                                                    int h = IntegerArgumentType.getInteger(c, "height");
+                                                    return withBlock(c.getSource(), be -> {
+                                                        be.setFrame(w, dp, h);
+                                                        return "枠を " + w + "×" + dp + "×" + h + "（1/16ブロック）にしました";
+                                                    });
+                                                })))))
                 .then(Commands.literal("set")
                         .then(Commands.argument("model", StringArgumentType.word()).suggests(MODELS)
                                 .executes(c -> set(c, 1f, "voxel"))
@@ -114,6 +132,27 @@ public final class ModelCommand {
         String[] facing = {"south", "west", "north", "east"};
         StringBuilder j = new StringBuilder("{\"pos\":[" + pos.getX() + "," + pos.getY() + "," + pos.getZ() + "]");
         j.append(",\"facing\":\"").append(facing[be.rotation()]).append("\"");
+        j.append(",\"box\":{\"width\":").append(be.frameWidth()).append(",\"depth\":").append(be.frameDepth())
+                .append(",\"height\":").append(be.frameHeight()).append("}");
+        // contacts/neighbors: relative to the facing (back = the side behind the furniture)
+        net.minecraft.core.Direction front = net.minecraft.core.Direction.from2DDataValue(be.rotation());
+        net.minecraft.core.Direction[] dirs = {net.minecraft.core.Direction.DOWN, front.getOpposite(), front.getCounterClockWise(),
+                front.getClockWise(), net.minecraft.core.Direction.UP};
+        String[] names = {"floor", "back", "left", "right", "ceiling"};
+        StringBuilder contacts = new StringBuilder(), neigh = new StringBuilder();
+        for (int i = 0; i < 5; i++) {
+            var np = pos.relative(dirs[i]);
+            var st = p.level().getBlockState(np);
+            boolean solid = st.isFaceSturdy(p.level(), np, dirs[i].getOpposite());
+            if (i > 0) contacts.append(",");
+            contacts.append("\"").append(names[i]).append("\":").append(solid);
+            if (!st.isAir()) {
+                if (neigh.length() > 0) neigh.append(",");
+                neigh.append("\"").append(names[i]).append("\":\"")
+                        .append(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock())).append("\"");
+            }
+        }
+        j.append(",\"contacts\":{").append(contacts).append("},\"neighbors\":{").append(neigh).append("}");
         if (be.model().isEmpty()) {
             j.append(",\"model\":null}");
         } else {
@@ -137,6 +176,18 @@ public final class ModelCommand {
         }
         String out = j.toString();
         src.sendSuccess(() -> Component.literal(out), false);
+        return 1;
+    }
+
+    private static int withBlock(CommandSourceStack src, java.util.function.Function<ModelBlockEntity, String> f) {
+        if (!(src.getEntity() instanceof ServerPlayer p)) return fail(src, "プレイヤーとして実行してください");
+        HitResult hit = p.pick(8.0, 0f, false);
+        if (!(hit instanceof BlockHitResult bhr) || hit.getType() != HitResult.Type.BLOCK
+                || !(p.level().getBlockEntity(bhr.getBlockPos()) instanceof ModelBlockEntity be)) {
+            return fail(src, "モデル表示ブロックを見て実行してください");
+        }
+        String msg = f.apply(be);
+        src.sendSuccess(() -> Component.literal(msg), true);
         return 1;
     }
 
