@@ -102,8 +102,11 @@ public final class FixedCamera {
         var pos = net.minecraft.core.BlockPos.containing(x, y, z);
         var st = level.getBlockState(pos);
         if (st.isAir()) return null;
-        for (var a : st.getCollisionShape(level, pos).toAabbs()) {
-            if (a.move(pos).contains(x, y, z)) {
+        // outline shape (covers slabs/stairs/panes) and collision shape, grown by the near-clip margin
+        java.util.List<net.minecraft.world.phys.AABB> boxes = new java.util.ArrayList<>(st.getShape(level, pos).toAabbs());
+        boxes.addAll(st.getCollisionShape(level, pos).toAabbs());
+        for (var a : boxes) {
+            if (a.move(pos).inflate(0.1).contains(x, y, z)) {
                 return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).toString();
             }
         }
